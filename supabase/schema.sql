@@ -38,6 +38,10 @@ create policy "anyone can read nurtures" on public.nurtures for select using (tr
 drop policy if exists "anyone can nurture" on public.nurtures;
 create policy "anyone can nurture" on public.nurtures for insert with check (true);
 
+-- Newer Supabase projects don't grant table access to the public roles by default.
+grant usage on schema public to anon, authenticated;
+grant select, insert on public.seeds, public.nurtures to anon, authenticated;
+
 -- Live updates: friends see each other's watering in real time.
 do $$
 begin
