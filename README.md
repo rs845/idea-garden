@@ -2,7 +2,7 @@
 
 We all have more ideas than we can execute on. Idea Garden is a shared garden where friends **plant ideas as seeds** and **nurture each other's ideas** until they grow.
 
-Plants move through the four phases of the creative process from Rick Rubin's *The Creative Act*:
+Plants move through the four phases of the creative process from Rick Rubin's *The Creative Act: A Way of Being*:
 
 | Phase | Care points | |
 |---|---|---|
