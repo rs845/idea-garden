@@ -20,11 +20,51 @@ const ME_KEY = 'idea-garden-me';
 const getMe = () => JSON.parse(localStorage.getItem(ME_KEY) || 'null');
 const setMe = (me) => localStorage.setItem(ME_KEY, JSON.stringify(me));
 
+const LEVELS = [
+  { at: 0,  title: 'Seedling Sitter' },
+  { at: 5,  title: 'Sprout Scout' },
+  { at: 15, title: 'Garden Helper' },
+  { at: 35, title: 'Green Thumb' },
+  { at: 70, title: 'Master Gardener' },
+];
+
+function gardenerStats(me) {
+  let xp = 0;
+  let today = 0;
+  const todayStr = new Date().toDateString();
+  for (const s of seeds) for (const n of s.nurtures) {
+    if (n.author !== me.name) continue;
+    xp += CARE[n.kind]?.points ?? 0;
+    if (new Date(n.created_at).toDateString() === todayStr) today++;
+  }
+  xp += seeds.filter((s) => s.planter === me.name).length * 2; // planting counts too
+  let lvl = 0;
+  LEVELS.forEach((l, i) => { if (xp >= l.at) lvl = i; });
+  const next = LEVELS[lvl + 1];
+  const progress = next ? (xp - LEVELS[lvl].at) / (next.at - LEVELS[lvl].at) : 1;
+  return { xp, lvl, title: LEVELS[lvl].title, next, progress, today };
+}
+
 function renderMe() {
   const me = getMe();
-  $('#me').innerHTML = me
-    ? `<span class="me-badge">${esc(me.emoji)} ${esc(me.name)}</span> <button class="link" id="switch-me">switch</button>`
-    : '';
+  const hud = $('#hud');
+  if (!me) { hud.innerHTML = ''; return; }
+  const st = gardenerStats(me);
+  const thirsty = seeds.filter((s) => growthOf(s).thirsty).length;
+  hud.innerHTML = `
+    <div class="hud-player">
+      <div class="avatar">${esc(me.emoji)}</div>
+      <div class="hud-info">
+        <div class="hud-name">${esc(me.name)} <button class="link" id="switch-me">switch</button></div>
+        <div class="hud-level"><span class="lvl">Lv ${st.lvl + 1}</span> ${st.title}</div>
+        <div class="xpbar" title="${st.xp} XP"><div style="width:${Math.round(st.progress * 100)}%"></div></div>
+      </div>
+    </div>
+    <div class="hud-stats">
+      <div class="stat"><b>${seeds.length}</b><span>🌱 plants</span></div>
+      <div class="stat"><b>${st.today}</b><span>✨ your care today</span></div>
+      <div class="stat ${thirsty ? 'warn' : ''}"><b>${thirsty}</b><span>💧 thirsty</span></div>
+    </div>`;
   $('#switch-me')?.addEventListener('click', () => openWelcome(true));
 }
 
@@ -32,7 +72,7 @@ function openWelcome(canCancel = false) {
   const me = getMe() || { name: '', emoji: CRITTERS[Math.floor(Math.random() * CRITTERS.length)] };
   modal.innerHTML = `
     <form method="dialog" class="sheet welcome" id="welcome-form">
-      <div class="welcome-plant">${plantSVG({ id: 'welcome', stage: 3, color: '#ff8fab' })}</div>
+      <div class="welcome-plant">${plantSVG({ id: 'welcome', stage: 4, color: '#ff8fab', ground: true })}</div>
       <h2>Welcome to the Idea Garden!</h2>
       <p class="muted">Everyone has more ideas than time. Plant yours here, water your friends', and watch what grows.</p>
       <label>What should the garden call you?
@@ -80,41 +120,98 @@ function visibleSeeds() {
   });
 }
 
+function emptyPlot(label = 'Plant here') {
+  return `<button class="tile empty-plot" data-action="plant" aria-label="Plant a new seed">
+    <div class="tile-plant">${plantSVG({ id: 'empty', stage: 0, ground: true }).replace('plant-top', 'plant-top hidden')}</div>
+    <div class="plus">＋</div>
+    <div class="sign"><span class="sign-title">${label}</span></div>
+  </button>`;
+}
+
 function renderGarden() {
+  renderMe();
   const me = getMe();
   const list = visibleSeeds();
   const garden = $('#garden');
   if (!seeds.length) {
-    garden.innerHTML = `<div class="empty">
-      <div class="empty-plant">${plantSVG({ id: 'empty', stage: 0 })}</div>
-      <h3>The garden is empty… for now</h3>
-      <p>Be the first to plant an idea!</p>
-      <button class="btn primary" data-action="plant">🌰 Plant the first seed</button></div>`;
+    garden.innerHTML = `<div class="welcome-sign"><b>The garden is empty… for now!</b><br>Click a patch of soil to plant the first idea.</div>`
+      + emptyPlot('Plant the first idea!') + emptyPlot() + emptyPlot();
     return;
   }
   if (!list.length) {
-    garden.innerHTML = `<div class="empty"><p>Nothing here yet. Try another filter 🌼</p></div>`;
+    garden.innerHTML = `<div class="welcome-sign">Nothing here yet. Try another filter 🌼</div>`;
     return;
   }
-  garden.innerHTML = list.map((s) => {
+  const tiles = list.map((s) => {
     const g = growthOf(s);
     const c = careCounts(s);
     const watered = me && wateredToday(s, me.name);
-    return `<article class="plot ${g.thirsty ? 'is-thirsty' : ''}" data-id="${s.id}" tabindex="0" aria-label="${esc(s.title)}">
-      <div class="plot-plant">${plantSVG({ id: s.id, stage: g.stageInfo.visual, color: s.color, thirsty: g.thirsty })}</div>
-      <div class="plot-sign">
-        <h3>${esc(s.title)}</h3>
-        <p class="by">${esc(s.planter_emoji)} ${esc(s.planter)}</p>
-        <div class="plot-meta">
-          <span class="stage stage-${g.stage}">${g.stageInfo.name}</span>
-          <span class="counts">💧${c.water} 💬${c.comment} 🧪${c.experiment}</span>
-        </div>
-        <button class="btn water ${watered ? 'done' : ''}" data-action="water" data-id="${s.id}"
-          ${watered ? 'disabled title="You already watered this today"' : ''}>${watered ? '💧 Watered today' : '💧 Water'}</button>
+    const pips = STAGES.map((_, i) => `<i class="${i <= g.stage ? 'on' : ''}"></i>`).join('');
+    return `<article class="tile ${g.thirsty ? 'is-thirsty' : ''} stage-tile-${g.stage}" data-id="${s.id}" tabindex="0" aria-label="${esc(s.title)}, ${g.stageInfo.name}">
+      ${g.thirsty ? '<div class="bubble">💧?</div>' : ''}
+      ${g.stage === STAGES.length - 1 ? '<div class="glow"></div>' : ''}
+      <div class="tile-plant">${plantSVG({ id: s.id, stage: g.stageInfo.visual, color: s.color, thirsty: g.thirsty, ground: true })}</div>
+      <button class="can ${watered ? 'done' : ''}" data-action="water" data-id="${s.id}"
+        ${watered ? 'disabled aria-label="Watered today"' : 'aria-label="Water this plant"'} title="${watered ? 'You watered this today' : 'Water (+1)'}">${canSVG()}</button>
+      <div class="sign">
+        <span class="sign-title">${esc(s.title)}</span>
+        <span class="sign-meta"><span class="planter" title="${esc(s.planter)}">${esc(s.planter_emoji)} ${esc(s.planter)}</span><span class="pips" title="${g.stageInfo.name}">${pips}</span></span>
       </div>
+      <div class="tile-counts">💧${c.water} 💬${c.comment} 🧪${c.experiment}</div>
     </article>`;
-  }).join('');
+  });
+  patchGarden(garden, list.map((s) => s.id), tiles, filter === 'all' || filter === 'mine');
 }
+
+// Only re-draw tiles that changed, so animations on other plants keep playing.
+const tileCache = new Map();
+function patchGarden(garden, ids, tiles, withEmpty) {
+  const current = [...garden.querySelectorAll(':scope > .tile[data-id]')].map((el) => el.dataset.id);
+  const sameLayout = current.length === ids.length && current.every((id, i) => id === ids[i])
+    && !!garden.querySelector(':scope > .empty-plot') === withEmpty && !garden.querySelector(':scope > .welcome-sign');
+  if (!sameLayout) {
+    garden.innerHTML = tiles.join('') + (withEmpty ? emptyPlot() : '');
+    tileCache.clear();
+    ids.forEach((id, i) => tileCache.set(id, tiles[i]));
+    return;
+  }
+  ids.forEach((id, i) => {
+    if (tileCache.get(id) === tiles[i]) return;
+    tileCache.set(id, tiles[i]);
+    const el = garden.querySelector(`.tile[data-id="${id}"]`);
+    const tpl = document.createElement('template');
+    tpl.innerHTML = tiles[i].trim();
+    el.replaceWith(tpl.content.firstElementChild);
+  });
+}
+
+function canSVG() {
+  return `<svg viewBox="0 0 48 40" aria-hidden="true"><path d="M8 14 h22 l-2 22 h-18 z" fill="#7cc6fe" stroke="#2b77b7" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M12 14 q8 -12 16 0" fill="none" stroke="#2b77b7" stroke-width="2.5"/>
+    <path d="M29 20 l14 -10 l2 3 l-13 11 z" fill="#7cc6fe" stroke="#2b77b7" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="44" cy="11" r="3" fill="#2b77b7"/></svg>`;
+}
+
+function renderScenery() {
+  const deco = $('#deco');
+  const bits = [
+    ['🌳', 2, 6, 54], ['🌲', 92, 10, 46], ['🌳', 95, 55, 50], ['🌷', 5, 40, 22], ['🍄', 3, 72, 20],
+    ['🌼', 90, 38, 20], ['🪨', 6, 90, 22], ['🌿', 94, 85, 26], ['🌻', 1, 22, 26], ['🍄', 97, 30, 18],
+  ];
+  deco.innerHTML = bits.map(([e, x, y, size]) => `<span style="left:${x}%;top:${y}%;font-size:${size}px">${e}</span>`).join('');
+  const night = isNight();
+  document.body.classList.toggle('night', night);
+  $('#flyers').innerHTML = night
+    ? Array.from({ length: 14 }, (_, i) => `<span class="firefly" style="left:${(i * 37) % 95}%;top:${(i * 53) % 90}%;animation-delay:${-i * 0.7}s"></span>`).join('')
+    : `<span class="flyer f1">🦋</span><span class="flyer f2">🐝</span><span class="flyer f3">🦋</span>`;
+}
+
+const isNight = () => {
+  const forced = new URLSearchParams(location.search).get('time');
+  if (forced) return forced === 'night';
+  const h = new Date().getHours();
+  return h >= 19 || h < 6;
+};
 
 // ---------- seed detail ----------
 const timeAgo = (iso) => {
@@ -132,7 +229,7 @@ function detailParts(seed) {
   const watered = me && wateredToday(seed, me.name);
   const stageDots = STAGES.map((st, i) => `<span class="dot ${i <= g.stage ? 'on' : ''}" title="${st.name}">${i <= g.stage ? '●' : '○'}</span>`).join('');
   return {
-    plant: plantSVG({ id: seed.id, stage: g.stageInfo.visual, color: seed.color, thirsty: g.thirsty }),
+    plant: plantSVG({ id: seed.id, stage: g.stageInfo.visual, color: seed.color, thirsty: g.thirsty, ground: true }),
     progress: `
       <div class="stage-row"><span class="stage stage-${g.stage}">${g.stageInfo.name}</span> ${stageDots}</div>
       <p class="muted">${g.thirsty ? 'Looking a little thirsty… give it some love! ' : ''}${g.stageInfo.blurb}</p>
@@ -155,6 +252,7 @@ function openSeed(id) {
   if (!seed) return;
   openSeedId = id;
   const p = detailParts(seed);
+  lastDetailPlant = p.plant;
   modal.innerHTML = `
     <div class="sheet detail">
       <button class="close" aria-label="Close" id="close">✕</button>
@@ -209,12 +307,13 @@ function openSeed(id) {
   if (!modal.open) modal.showModal();
 }
 
+let lastDetailPlant = '';
 function refreshDetail() {
   if (!openSeedId || !modal.open) return;
   const seed = seeds.find((s) => s.id === openSeedId);
   if (!seed) return;
   const p = detailParts(seed);
-  $('#d-plant').innerHTML = p.plant;
+  if (lastDetailPlant !== p.plant) { lastDetailPlant = p.plant; $('#d-plant').innerHTML = p.plant; }
   $('#d-progress').innerHTML = p.progress;
   $('#d-timeline').innerHTML = p.timeline;
   const w = $('#d-water');
@@ -242,7 +341,7 @@ function openPlant() {
           <p>What color will it bloom?</p>
           <div class="swatches">${COLORS.map((c) => `<button type="button" class="swatch ${c === color ? 'on' : ''}" data-color="${c}" style="background:${c}" aria-label="color ${c}"></button>`).join('')}</div>
         </div>
-        <div class="preview" id="preview">${plantSVG({ id: 'preview', stage: 4, color })}</div>
+        <div class="preview" id="preview">${plantSVG({ id: 'preview', stage: 4, color, ground: true })}</div>
       </div>
       <div class="actions"><button class="btn primary" type="submit">Plant it! 🌱</button></div>
     </form>`;
@@ -251,7 +350,7 @@ function openPlant() {
   modal.querySelectorAll('.swatch').forEach((b) => b.addEventListener('click', () => {
     color = b.dataset.color;
     modal.querySelectorAll('.swatch').forEach((x) => x.classList.toggle('on', x === b));
-    $('#preview').innerHTML = plantSVG({ id: 'preview', stage: 4, color });
+    $('#preview').innerHTML = plantSVG({ id: 'preview', stage: 4, color, ground: true });
   }));
   $('#plant-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -286,8 +385,9 @@ async function care(seedId, kind, body = '') {
   try {
     await store.nurture({ seed_id: seedId, kind, body, author: me.name, author_emoji: me.emoji });
     toast(kind === 'water' ? '💧 Glug glug! Thanks for watering.' : kind === 'comment' ? '💬 Thought planted.' : '🧪 Experiment logged. Science!');
-    if (kind === 'water') rain(seedId);
     await refresh();
+    if (kind === 'water') rain(seedId);
+    else { const t = document.querySelector(`.tile[data-id="${seedId}"] .tile-plant`); const d = $('#d-plant'); [t, openSeedId === seedId ? d : null].filter(Boolean).forEach((el) => floatText(el, kind === 'comment' ? '+2 💬' : '+4 🧪')); }
     return true;
   } catch (err) {
     toast(`Oops: ${err.message}`);
@@ -296,26 +396,44 @@ async function care(seedId, kind, body = '') {
 }
 
 // ---------- delight ----------
-function rain(seedId) {
+function rain(seedId, label = '+1 💧') {
   const targets = [
-    document.querySelector(`.plot[data-id="${seedId}"] .plot-plant`),
+    document.querySelector(`.tile[data-id="${seedId}"] .tile-plant`),
     openSeedId === seedId ? $('#d-plant') : null,
   ].filter(Boolean);
   targets.forEach((t) => {
-    for (let i = 0; i < 8; i++) {
+    const can = document.createElement('div');
+    can.className = 'pour';
+    can.innerHTML = canSVG();
+    t.appendChild(can);
+    for (let i = 0; i < 9; i++) {
       const d = document.createElement('span');
       d.className = 'drop';
-      d.textContent = '💧';
-      d.style.left = `${15 + Math.random() * 70}%`;
-      d.style.animationDelay = `${Math.random() * 0.4}s`;
+      d.style.left = `${38 + Math.random() * 30}%`;
+      d.style.animationDelay = `${0.35 + Math.random() * 0.6}s`;
       t.appendChild(d);
-      setTimeout(() => d.remove(), 1400);
+      setTimeout(() => d.remove(), 1800);
     }
+    floatText(t, label);
+    t.classList.remove('hop'); void t.offsetWidth; t.classList.add('hop');
+    setTimeout(() => { can.remove(); t.classList.remove('hop'); }, 1800);
   });
 }
 
+function floatText(el, text) {
+  const f = document.createElement('span');
+  f.className = 'float-text';
+  f.textContent = text;
+  el.appendChild(f);
+  setTimeout(() => f.remove(), 1500);
+}
+
 function celebrate(seed, stage) {
-  toast(`🎉 "${seed.title}" entered ${STAGES[stage].name}!`);
+  const banner = document.createElement('div');
+  banner.className = 'levelup';
+  banner.innerHTML = `<small>LEVEL UP!</small><b>${esc(STAGES[stage].name)}</b><span>${esc(seed.title)}</span>`;
+  document.body.appendChild(banner);
+  setTimeout(() => banner.remove(), 2600);
   const burst = document.createElement('div');
   burst.className = 'burst';
   const bits = ['🌸', '✨', '🌼', '🍃', '💖', '🌷'];
@@ -333,7 +451,7 @@ function celebrate(seed, stage) {
 }
 
 function highlight(id, cls) {
-  const el = document.querySelector(`.plot[data-id="${id}"]`);
+  const el = document.querySelector(`.tile[data-id="${id}"]`);
   if (!el) return;
   el.classList.add(cls);
   el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -372,14 +490,14 @@ document.addEventListener('click', (e) => {
   if (actionEl) {
     e.stopPropagation();
     if (actionEl.dataset.action === 'water') care(actionEl.dataset.id, 'water');
-    if (actionEl.dataset.action === 'plant') openPlant();
+    if (actionEl.dataset.action === 'plant') (getMe() ? openPlant() : openWelcome());
     return;
   }
-  const plot = e.target.closest('.plot');
-  if (plot) openSeed(plot.dataset.id);
+  const tile = e.target.closest('.tile[data-id]');
+  if (tile) openSeed(tile.dataset.id);
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && e.target.classList?.contains('plot')) openSeed(e.target.dataset.id);
+  if (e.key === 'Enter' && e.target.classList?.contains('tile') && e.target.dataset.id) openSeed(e.target.dataset.id);
 });
 $('#plant-btn').addEventListener('click', () => (getMe() ? openPlant() : openWelcome()));
 $('#filters').addEventListener('click', (e) => {
@@ -391,6 +509,8 @@ $('#filters').addEventListener('click', (e) => {
 });
 
 (async function main() {
+  renderScenery();
+  setInterval(renderScenery, 10 * 60 * 1000);
   renderMe();
   store = await createStore();
   $('#mode').textContent = store.mode === 'shared' ? '🌍 Shared garden' : '🏡 Local mode (only you can see this garden)';

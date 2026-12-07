@@ -49,7 +49,7 @@ function face(thirsty) {
     ${thirsty ? '<path d="M82 106 q3 5 0 7 q-3 -2 0 -7z" fill="#7cc6fe"/>' : ''}`;
 }
 
-export function plantSVG({ id = 'x', stage = 0, color = '#ff8fab', thirsty = false } = {}) {
+export function plantSVG({ id = 'x', stage = 0, color = '#ff8fab', thirsty = false, ground = false } = {}) {
   const h = hash(id);
   const petals = 5 + (h % 4);
   const tilt = ((h >> 3) % 9) - 4;
@@ -91,6 +91,26 @@ export function plantSVG({ id = 'x', stage = 0, color = '#ff8fab', thirsty = fal
           <path d="M98 30 l1.5 4 l4 1.5 l-4 1.5 l-1.5 4 l-1.5 -4 l-4 -1.5 l4 -1.5z"/>
           <path d="M95 64 l1 3 l3 1 l-3 1 l-1 3 l-1 -3 l-3 -1 l3 -1z"/></g>`;
     }
+  }
+
+  if (ground) {
+    const eyes = thirsty
+      ? `<path d="M49 108 q3 2.5 6 0 M65 108 q3 2.5 6 0" stroke="#3b2414" stroke-width="1.8" fill="none" stroke-linecap="round"/>`
+      : `<circle cx="52" cy="107" r="2.4" fill="#3b2414"/><circle cx="68" cy="107" r="2.4" fill="#3b2414"/>
+         <circle cx="52.8" cy="106.2" r="0.8" fill="#fff"/><circle cx="68.8" cy="106.2" r="0.8" fill="#fff"/>`;
+    const mouth = thirsty
+      ? `<path d="M57 114 q3 -2.5 6 0" stroke="#3b2414" stroke-width="1.8" fill="none" stroke-linecap="round"/>`
+      : `<path d="M56.5 111.5 q3.5 3.5 7 0" stroke="#3b2414" stroke-width="1.8" fill="none" stroke-linecap="round"/>`;
+    return `<svg viewBox="0 0 120 130" class="plant-svg ground ${thirsty ? 'thirsty' : ''}" role="img" aria-label="plant at stage ${stage}">
+      <ellipse cx="60" cy="118" rx="46" ry="9" fill="rgba(40,70,30,0.25)"/>
+      <path d="M16 112 Q18 90 60 88 Q102 90 104 112 Q104 122 60 122 Q16 122 16 112 Z" fill="${thirsty ? '#a57c55' : '#8a5a33'}" stroke="#6b4325" stroke-width="1.5"/>
+      <path d="M26 104 Q60 96 94 104 M22 112 Q60 104 98 112" stroke="${thirsty ? '#8d6542' : '#74482a'}" stroke-width="1.4" fill="none" stroke-linecap="round" ${thirsty ? 'stroke-dasharray="3 4"' : ''}/>
+      <ellipse cx="44" cy="96" rx="8" ry="2.5" fill="#a3764b" opacity="0.6"/>
+      ${eyes}${mouth}
+      <ellipse cx="45" cy="112" rx="3.5" ry="2" fill="#ff8fab" opacity="0.55"/>
+      <ellipse cx="75" cy="112" rx="3.5" ry="2" fill="#ff8fab" opacity="0.55"/>
+      <g class="plant-top">${plant}</g>
+    </svg>`;
   }
 
   return `<svg viewBox="0 0 120 140" class="plant-svg ${thirsty ? 'thirsty' : ''}" role="img" aria-label="plant at stage ${stage}">
