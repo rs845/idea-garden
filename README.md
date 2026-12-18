@@ -18,6 +18,8 @@ Ways to care for a plant:
 
 Plants that go 4 days without care get thirsty and droop. 🥺
 
+Tap **🪐 Space view** to float the whole garden in zero gravity: drag to spin it in 3D, scroll or pinch to zoom. Link straight to it with `?view=space`.
+
 ## Tech (deliberately tiny)
 
 No build step, no framework. Plain HTML, CSS and JavaScript modules.
@@ -27,6 +29,7 @@ index.html        page shell
 styles.css        all the cute
 js/app.js         UI: garden, plant/seed modals, care actions
 js/plant.js       draws the potted plant SVG for each phase
+js/space.js       the 3D zero-gravity view (CSS 3D, no WebGL)
 js/growth.js      game rules: points, phases, thirst  ← easiest place to tinker
 js/store.js       data: Supabase (shared) or localStorage (local mode)
 js/config.js      Supabase URL + publishable key

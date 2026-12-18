@@ -1,6 +1,7 @@
 import { createStore } from './store.js';
 import { plantSVG } from './plant.js';
 import { CARE, STAGES, growthOf, wateredToday } from './growth.js';
+import { createSpace } from './space.js';
 
 const COLORS = ['#ff8fab', '#b79cff', '#ffd166', '#ffb37a', '#7cc6fe', '#ff6b6b', '#f7a6e0', '#9be7c4'];
 const CRITTERS = ['🐸', '🐰', '🦊', '🐻', '🐝', '🐞', '🐌', '🦔', '🐱', '🐶', '🐼', '🦋'];
@@ -454,7 +455,8 @@ function highlight(id, cls) {
   const el = document.querySelector(`.tile[data-id="${id}"]`);
   if (!el) return;
   el.classList.add(cls);
-  el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  if (space.enabled) space.focus(id);
+  else el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   setTimeout(() => el.classList.remove(cls), 2000);
 }
 
@@ -499,6 +501,21 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.classList?.contains('tile') && e.target.dataset.id) openSeed(e.target.dataset.id);
 });
+// ---------- view: field or floating 3D space ----------
+const VIEW_KEY = 'idea-garden-view';
+const space = createSpace({ field: $('#field'), garden: $('#garden') });
+function setView(view) {
+  const on = view === 'space';
+  space.setEnabled(on);
+  document.body.classList.toggle('in-space', on);
+  const b = $('#view-btn');
+  b.textContent = on ? '🌾 Field view' : '🪐 Space view';
+  b.setAttribute('aria-pressed', String(on));
+  localStorage.setItem(VIEW_KEY, view);
+}
+$('#view-btn').addEventListener('click', () => setView(space.enabled ? 'field' : 'space'));
+setView(new URLSearchParams(location.search).get('view') || localStorage.getItem(VIEW_KEY) || 'field');
+
 $('#plant-btn').addEventListener('click', () => (getMe() ? openPlant() : openWelcome()));
 $('#filters').addEventListener('click', (e) => {
   const chip = e.target.closest('.chip');
